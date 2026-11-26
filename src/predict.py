@@ -47,10 +47,34 @@ class FraudPredictor:
         if isinstance(self.model, Pipeline):
             Z = self.model[:-1].transform(X)
             return Z * self.model.named_steps["clf"].coef_[0]
-        # Random forest: global importance weighted by how unusual each value is.
-        imp = self.model.feature_importances_
-        z = np.abs((X - X.mean()) / (X.std() + 1e-9)).fillna(0).values
-        return z * imp
+        return self._forest_contributions(X)
+
+    def _forest_contributions(self, X: pd.DataFrame) -> np.ndarray:
+        """Per-row feature contributions for a random forest (path decomposition).
+
+        Following each row's path down a tree, every split changes the predicted fraud
+        probability; that change is credited to the feature used in the split. Averaged
+        over all trees, the contributions add up to (prediction - base rate).
+        """
+        from scipy.sparse import csr_matrix
+
+        Xv = X.values.astype(np.float32)
+        n_feat = Xv.shape[1]
+        pos = list(self.model.classes_).index(1)
+        total = np.zeros((Xv.shape[0], n_feat))
+        for est in self.model.estimators_:
+            t = est.tree_
+            val = t.value[:, 0, :]
+            prob = val[:, pos] / np.clip(val.sum(axis=1), 1e-12, None)
+            parent = np.full(t.node_count, -1)
+            for side in (t.children_left, t.children_right):
+                kids = np.where(side >= 0)[0]
+                parent[side[kids]] = kids
+            nodes = np.where(parent >= 0)[0]
+            delta = prob[nodes] - prob[parent[nodes]]
+            M = csr_matrix((delta, (nodes, t.feature[parent[nodes]])), shape=(t.node_count, n_feat))
+            total += (est.decision_path(Xv) @ M).toarray()
+        return total / len(self.model.estimators_)
 
     def predict(self, df: pd.DataFrame, top_k: int = 3) -> pd.DataFrame:
         df = validate_input(df)
