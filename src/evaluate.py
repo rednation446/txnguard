@@ -40,7 +40,7 @@ def main():
     df = df[df["type"].isin(cfg["data"]["modelled_types"])]
     _, _, test = time_split(df, cfg["data"]["test_fraction"], cfg["data"]["val_fraction"])
 
-    X, y = build_features(test), test[TARGET].values
+    X, y = build_features(test)[pred.features], test[TARGET].values
     p = pred.model.predict_proba(X)[:, 1]
     m = compute_metrics(y, p, pred.threshold, "test")
     m.update({"model": pred.run_name, "threshold": pred.threshold, "n_test": len(test),
@@ -53,7 +53,7 @@ def main():
     # Comparison table of all runs in the experiment.
     mlflow.set_tracking_uri((ROOT / cfg["mlflow"]["tracking_uri"]).as_uri())
     runs = mlflow.search_runs(experiment_names=[cfg["mlflow"]["experiment_name"]])
-    keep = ["tags.mlflow.runName", "params.model_type", "params.neg_sample_frac", "metrics.val_auprc",
+    keep = ["tags.mlflow.runName", "params.model_type", "params.feature_set", "params.neg_sample_frac", "metrics.val_auprc",
             "metrics.test_auprc", "metrics.test_roc_auc", "metrics.test_precision", "metrics.test_recall",
             "metrics.test_f1", "metrics.train_time_sec"]
     table = runs[[c for c in keep if c in runs.columns]].copy()

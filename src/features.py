@@ -36,6 +36,16 @@ FEATURES = [
     "hour_of_day",
 ]
 
+# Feature sets. "no_balance_checks" drops the three features that test whether the
+# balances add up. In PaySim these capture a quirk of the simulator (balances of
+# fraud victims/receivers are often not updated), so this set is used as an ablation
+# to measure how much of the score depends on that quirk.
+BALANCE_CHECK_FEATURES = ["error_balance_orig", "error_balance_dest", "dest_zero_before_after"]
+FEATURE_SETS = {
+    "full": FEATURES,
+    "no_balance_checks": [f for f in FEATURES if f not in BALANCE_CHECK_FEATURES],
+}
+
 # Plain-language descriptions, used to show "top risk indicators" in the app.
 FEATURE_DESCRIPTIONS = {
     "is_transfer": "Transaction type is TRANSFER",

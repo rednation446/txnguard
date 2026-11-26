@@ -29,7 +29,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, StandardScaler
 from xgboost import XGBClassifier
 
-from src.features import FEATURES, TARGET, build_features, load_raw, signed_log1p, time_split
+from src.features import FEATURE_SETS, FEATURES, TARGET, build_features, load_raw, signed_log1p, time_split
 from src.metrics_utils import (
     best_f1_threshold, compute_metrics, plot_confusion, plot_importance, plot_pr_curve, plot_roc_curve,
 )
@@ -100,17 +100,21 @@ def feature_importance(model) -> np.ndarray:
 def run_one(run_cfg: dict, cfg: dict, train, val, test, info: dict) -> dict:
     seed = cfg["seed"]
     tr = undersample(train, run_cfg.get("neg_sample_frac", 1.0), seed)
-    X_tr, y_tr = build_features(tr), tr[TARGET].values
-    X_val, y_val = build_features(val), val[TARGET].values
-    X_te, y_te = build_features(test), test[TARGET].values
+    fset = run_cfg.get("feature_set", "full")
+    feats = FEATURE_SETS[fset]
+    X_tr, y_tr = build_features(tr)[feats], tr[TARGET].values
+    X_val, y_val = build_features(val)[feats], val[TARGET].values
+    X_te, y_te = build_features(test)[feats], test[TARGET].values
 
     model = build_model(run_cfg["model"], run_cfg["params"], y_tr, seed)
 
     with mlflow.start_run(run_name=run_cfg["name"]) as run:
-        mlflow.set_tags({"model_type": run_cfg["model"], "dataset": "PaySim (ealaxi/paysim1)"})
-        mlflow.log_params({"model_type": run_cfg["model"],
+        mlflow.set_tags({"model_type": run_cfg["model"], "dataset": "PaySim (ealaxi/paysim1)",
+                         "feature_set": fset})
+        mlflow.log_params({"model_type": run_cfg["model"], "feature_set": fset,
+                           "features": ",".join(feats),
                            "neg_sample_frac": run_cfg.get("neg_sample_frac", 1.0),
-                           "n_features": len(FEATURES), "n_train_used": len(tr),
+                           "n_features": len(feats), "n_train_used": len(tr),
                            "train_fraud_rate_used": round(float(y_tr.mean()), 6), **info})
         mlflow.log_params({f"hp_{k}": v for k, v in model.get_params().items()
                            if k in run_cfg["params"] or k == "scale_pos_weight"}
@@ -143,7 +147,7 @@ def run_one(run_cfg: dict, cfg: dict, train, val, test, info: dict) -> dict:
             plot_pr_curve(y_te, p_te, f"{name} - test PR curve", tmp / "pr_curve_test.png")
             plot_roc_curve(y_te, p_te, f"{name} - test ROC curve", tmp / "roc_curve_test.png")
             plot_confusion(y_te, p_te, thr, f"{name} - test confusion matrix", tmp / "confusion_matrix_test.png")
-            plot_importance(FEATURES, feature_importance(model), f"{name} - feature importance",
+            plot_importance(feats, feature_importance(model), f"{name} - feature importance",
                             tmp / "feature_importance.png")
             (tmp / "metrics.json").write_text(json.dumps(metrics, indent=2))
             mlflow.log_artifacts(str(tmp), artifact_path="evaluation")
@@ -156,7 +160,8 @@ def run_one(run_cfg: dict, cfg: dict, train, val, test, info: dict) -> dict:
               f"test P={metrics['test_precision']:.3f} R={metrics['test_recall']:.3f} "
               f"F1={metrics['test_f1']:.3f}  ({train_time:.1f}s)")
         return {"name": run_cfg["name"], "run_id": run.info.run_id, "model": model,
-                "model_type": run_cfg["model"], "threshold": thr, "metrics": metrics}
+                "model_type": run_cfg["model"], "threshold": thr, "metrics": metrics,
+                "features": feats, "feature_set": fset}
 
 
 def main():
@@ -178,12 +183,14 @@ def main():
     results = [run_one(r, cfg, train, val, test, info) for r in runs]
 
     key = cfg["output"]["selection_metric"]
-    best = max(results, key=lambda r: (r["metrics"][key], r["metrics"]["val_f1"]))
+    # Only full-feature runs are candidates; the ablation run is for analysis.
+    candidates = [r for r in results if r["feature_set"] == "full"] or results
+    best = max(candidates, key=lambda r: (r["metrics"][key], r["metrics"]["val_f1"]))
     out = ROOT / cfg["output"]["best_model_path"]
     out.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump({
         "model": best["model"], "model_type": best["model_type"], "run_name": best["name"],
-        "run_id": best["run_id"], "threshold": best["threshold"], "features": FEATURES,
+        "run_id": best["run_id"], "threshold": best["threshold"], "features": best["features"],
         "modelled_types": cfg["data"]["modelled_types"], "metrics": best["metrics"],
     }, out, compress=3)
     with mlflow.start_run(run_id=best["run_id"]):
@@ -192,7 +199,7 @@ def main():
     print("\n[train] Summary (selected by", key + "):")
     for r in sorted(results, key=lambda r: -r["metrics"][key]):
         m = r["metrics"]
-        print(f"   {r['name']:<28} val_auprc={m['val_auprc']:.4f}  test_auprc={m['test_auprc']:.4f}  "
+        print(f"   {r['name']:<34} val_auprc={m['val_auprc']:.4f}  test_auprc={m['test_auprc']:.4f}  "
               f"test_f1={m['test_f1']:.4f}{'   <- best' if r is best else ''}")
     print(f"[train] Best model saved to {out.relative_to(ROOT)}")
 

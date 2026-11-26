@@ -61,7 +61,7 @@ class FraudPredictor:
 
         mask = df["type"].isin(self.modelled_types).values
         if mask.any():
-            X = build_features(df[mask])
+            X = build_features(df[mask])[self.features]
             prob = self.model.predict_proba(X)[:, 1]
             contrib = self._contributions(X)
             reasons = []
