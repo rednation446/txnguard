@@ -1,0 +1,62 @@
+{
+  "dataframe_split": {
+    "columns": [
+      "is_transfer",
+      "amount",
+      "oldbalanceOrg",
+      "newbalanceOrig",
+      "oldbalanceDest",
+      "newbalanceDest",
+      "error_balance_orig",
+      "error_balance_dest",
+      "orig_emptied",
+      "dest_zero_before_after",
+      "amount_to_orig_balance",
+      "hour_of_day"
+    ],
+    "data": [
+      [
+        1,
+        286373.77,
+        0.0,
+        0.0,
+        3028031.1,
+        3314404.87,
+        286373.77,
+        0.0,
+        0,
+        0,
+        286373.77,
+        15
+      ],
+      [
+        0,
+        115845.1,
+        3589.0,
+        0.0,
+        80052.43,
+        195897.53,
+        112256.1,
+        0.0,
+        1,
+        0,
+        32.26883008356546,
+        15
+      ],
+      [
+        1,
+        10000000.0,
+        1815.0,
+        0.0,
+        407591.98,
+        18947499.35,
+        9998185.0,
+        -8539907.370000001,
+        1,
+        0,
+        5506.607929515419,
+        15
+      ]
+    ]
+  }
+}

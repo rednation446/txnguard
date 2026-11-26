@@ -1,0 +1,15 @@
+artifact_uri: file:///G:/txnguard/mlruns/271909310230706302/33aebc7e0d7747b7a15cb14fe3dc5cd7/artifacts
+end_time: 1795698308735
+entry_point_name: ''
+experiment_id: '271909310230706302'
+lifecycle_stage: active
+run_id: 33aebc7e0d7747b7a15cb14fe3dc5cd7
+run_name: random_forest_undersampled
+run_uuid: 33aebc7e0d7747b7a15cb14fe3dc5cd7
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1795698186889
+status: 3
+tags: []
+user_id: Shabab

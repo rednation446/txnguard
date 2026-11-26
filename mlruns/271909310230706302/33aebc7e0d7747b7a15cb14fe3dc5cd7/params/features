@@ -1,0 +1,1 @@
+is_transfer,amount,oldbalanceOrg,newbalanceOrig,oldbalanceDest,newbalanceDest,error_balance_orig,error_balance_dest,orig_emptied,dest_zero_before_after,amount_to_orig_balance,hour_of_day

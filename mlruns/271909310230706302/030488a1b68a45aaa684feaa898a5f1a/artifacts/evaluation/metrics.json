@@ -1,0 +1,22 @@
+{
+  "val_auprc": 0.9999999999999999,
+  "val_roc_auc": 1.0,
+  "val_precision": 1.0,
+  "val_recall": 1.0,
+  "val_f1": 1.0,
+  "val_tp": 270,
+  "val_fp": 0,
+  "val_fn": 0,
+  "val_tn": 221362,
+  "test_auprc": 0.9999904197061709,
+  "test_roc_auc": 0.9999999227234629,
+  "test_precision": 1.0,
+  "test_recall": 0.9929577464788732,
+  "test_f1": 0.9964664310954063,
+  "test_tp": 4230,
+  "test_fp": 0,
+  "test_fn": 30,
+  "test_tn": 549821,
+  "threshold": 0.9999784231185913,
+  "train_time_sec": 39.03771162033081
+}

@@ -1,0 +1,15 @@
+artifact_uri: file:///G:/txnguard/mlruns/271909310230706302/c8cc66fc263648928d96bf549a41c243/artifacts
+end_time: 1795698308604
+entry_point_name: ''
+experiment_id: '271909310230706302'
+lifecycle_stage: active
+run_id: c8cc66fc263648928d96bf549a41c243
+run_name: xgboost_shallow_no_balance_checks
+run_uuid: c8cc66fc263648928d96bf549a41c243
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1795698279611
+status: 3
+tags: []
+user_id: Shabab

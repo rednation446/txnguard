@@ -6,7 +6,8 @@ SICIP Machine Learning & Deep Learning final project, BRAC University
 
 TxnGuard is a machine learning system that detects fraudulent mobile money transactions. It is trained on
 PaySim, a synthetic dataset modelled on real mobile financial service logs. Four classifiers that handle the
-heavy class imbalance in different ways are compared, and every training run is tracked with MLflow. The best
+heavy class imbalance in different ways are compared, a fifth (ablation) run measures how much the results
+depend on a quirk of the simulator, and every training run is tracked with MLflow. The best
 model is served through a Dockerized Streamlit app. In the app you can upload a CSV/Excel file of transactions
 (or type in a single transaction) and get back a fraud probability, a Normal/Suspicious label, and the top
 risk indicators behind each prediction.
@@ -15,7 +16,7 @@ risk indicators behind each prediction.
 |---|---|
 | **Input** | One or more transactions: `step, type, amount, oldbalanceOrg, newbalanceOrig, oldbalanceDest, newbalanceDest` |
 | **Output** | Fraud probability (0-1), label (Normal / Suspicious), top 3 risk indicators per transaction |
-| **Best model** | see [Results](#evaluation) |
+| **Best model** | Random forest with undersampling: test AUPRC 1.0000, recall 99.5%, precision 100% (4,238 of 4,260 frauds caught, 0 false alarms) |
 
 ---
 
@@ -33,7 +34,7 @@ The dataset is **not** in this repository. `src/data_download.py` fetches it int
 
 ## 2. Setup
 
-Python 3.11 is recommended (3.10-3.12 work).
+Python 3.10-3.12 (developed with 3.10 on Windows; the Docker image uses 3.11).
 
 ```bash
 git clone https://github.com/<your-username>/txnguard.git
@@ -85,9 +86,10 @@ file with the PaySim schema. Results from that file mean nothing; it only checks
 | `random_forest_undersampled` | Random forest, 150 trees, depth 10 | random undersampling of legit rows to 10% + `balanced_subsample` |
 | `xgboost_shallow` | XGBoost, depth 4, 300 rounds, lr 0.1 | `scale_pos_weight = #legit / #fraud` |
 | `xgboost_deep` | XGBoost, depth 8, 400 rounds, lr 0.05 | `scale_pos_weight = #legit / #fraud` |
+| `xgboost_shallow_no_balance_checks` | Ablation: `xgboost_shallow` without the 3 balance-check features | same; not eligible for selection |
 
 The decision threshold of each model is the one that maximises F1 on the validation set. The best model is
-picked by **validation AUPRC** (area under the precision-recall curve), which is the standard metric when
+picked among the four full-feature runs by **validation AUPRC** (area under the precision-recall curve; validation F1 breaks ties), which is the standard metric when
 positives are rare; accuracy is useless here because predicting "legit" for everything gives 99.9%.
 The test set is used only for reporting.
 
@@ -110,14 +112,49 @@ mlflow ui --backend-store-uri mlruns --port 5000     # then open http://localhos
 The `mlruns/` folder is committed so reviewers can inspect the runs.
 
 ![MLflow runs](screenshots/mlflow_runs.png)
-![MLflow training curve](screenshots/training_result.png)
+![MLflow training curves](screenshots/training_results.png)
 
 ## 6. Evaluation
 
 `python src/evaluate.py` scores the best model on the held-out test set and writes
 `artifacts/metrics.json`, PR/ROC/confusion-matrix plots and `artifacts/run_comparison.csv`.
 
-<!-- RESULTS_TABLE -->
+Time-based split: train steps 1-327 (1,994,696 rows, 0.185% fraud), validation steps 327-354 (221,632 rows,
+0.122% fraud), test steps 354-743 (554,081 rows, 0.769% fraud).
+
+**Selected model: `random_forest_undersampled`** on the test set (4,260 fraud cases):
+
+| Metric | Value |
+|---|---|
+| AUPRC | 1.0000 |
+| ROC-AUC | 1.0000 |
+| Precision | 1.0000 |
+| Recall | 0.9948 |
+| F1 | 0.9974 |
+| Threshold (tuned on validation) | 0.878 |
+| Fraud caught / missed / false alarms | 4,238 / 22 / 0 |
+
+**All runs** (sorted by validation AUPRC; other columns are test-set values):
+
+| Run | Features | Val AUPRC | Test AUPRC | ROC-AUC | Precision | Recall | F1 | Train time |
+|---|---|---|---|---|---|---|---|---|
+| random_forest_undersampled | full | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0.9948 | 0.9974 | 7 s |
+| xgboost_shallow | full | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0.9939 | 0.9969 | 25 s |
+| xgboost_deep | full | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0.9930 | 0.9965 | 39 s |
+| xgboost_shallow_no_balance_checks | ablation | 0.9721 | 0.9950 | 1.0000 | 0.9949 | 0.8678 | 0.9270 | 23 s |
+| logreg_balanced | full | 0.9089 | 0.9846 | 0.9977 | 0.9785 | 0.9937 | 0.9860 | 4 s |
+
+**Why are the scores near perfect?** The ablation run answers this. It is `xgboost_shallow` without the three
+features that check whether sender and receiver balances add up. In PaySim the balances of fraudulent
+transactions often don't add up, which is a property of the simulator. Without these features recall drops
+from 99.4% to 86.8% (about 563 missed frauds in the test period instead of about 26). The model still learns
+real signal from amounts, emptied accounts and transaction type, but most of the gap to a perfect score comes
+from the balance quirk. Real MFS data would likely give results closer to the ablation.
+
+<p float="left">
+  <img src="screenshots/test_pr_curve.png" width="45%"/>
+  <img src="screenshots/test_confusion_matrix.png" width="40%"/>
+</p>
 
 ## 7. Prediction app (Streamlit + Docker)
 
@@ -129,8 +166,10 @@ The `mlruns/` folder is committed so reviewers can inspect the runs.
   transaction's fraud probability, label and top risk indicators, suspicious rows highlighted, and can be
   downloaded as CSV.
 - **Single transaction tab:** enter one transaction by hand and get the probability and its risk indicators.
-- Risk indicators come from per-transaction feature contributions (XGBoost SHAP values via
-  `pred_contribs`, or coefficient x value for logistic regression).
+- Risk indicators come from per-transaction feature contributions. For the random forest this is a path
+  decomposition: each split along a row's path in each tree changes the fraud probability, and that change is
+  credited to the split feature (contributions sum exactly to prediction minus base rate). XGBoost uses SHAP
+  values (`pred_contribs`), logistic regression uses coefficient x scaled value.
 
 ```bash
 docker build -t txnguard-app:1.0 .
@@ -142,6 +181,7 @@ The image contains only the app code, the trained model and the demo sample (see
 
 ![Docker app running](screenshots/docker_app_running.png)
 ![Demo output](screenshots/demo_output.png)
+![Single transaction](screenshots/single_transaction.png)
 
 ## 8. Course techniques used
 
@@ -151,7 +191,8 @@ The image contains only the app code, the trained model and the demo sample (see
 | Handling class imbalance (class weights, undersampling, `scale_pos_weight`) | `src/train.py`, `configs/config.yaml` |
 | Classical ML models (logistic regression, random forest) | `src/train.py` |
 | Gradient boosting (XGBoost) | `src/train.py` |
-| Model comparison / hyperparameter variation across runs | `configs/config.yaml` (4 runs) |
+| Model comparison / hyperparameter variation across runs | `configs/config.yaml` (5 runs) |
+| Ablation study (feature-set comparison) | `configs/config.yaml`, `src/features.py` (`FEATURE_SETS`) |
 | Validation-based threshold tuning and model selection | `src/train.py`, `src/metrics_utils.py` |
 | Evaluation for imbalanced data (AUPRC, ROC-AUC, precision/recall/F1, confusion matrix) | `src/metrics_utils.py`, `src/evaluate.py` |
 | Explainability (per-prediction feature contributions) | `src/predict.py` |
@@ -170,7 +211,7 @@ txnguard/
 |-- requirements.txt          # full environment (training + app)
 |-- requirements-app.txt      # minimal environment for the Docker app
 |-- Dockerfile / .dockerignore / .gitignore
-|-- configs/config.yaml       # data split, MLflow settings, the 4 runs
+|-- configs/config.yaml       # data split, MLflow settings, the 5 runs
 |-- src/
 |   |-- data_download.py      # fetch PaySim from Kaggle into data/
 |   |-- features.py           # loading, validation, feature engineering, time split
@@ -182,7 +223,7 @@ txnguard/
 |-- notebooks/exploration.ipynb
 |-- mlruns/                   # MLflow runs (committed)
 |-- samples/sample_transactions.csv   # 30-row demo file for the app
-|-- screenshots/
+|-- screenshots/              # MLflow, app and Docker screenshots + test-set plots
 |-- models/best_model.joblib  # small final model (needed by docker build)
 |-- data/.gitkeep             # data is downloaded here, not committed
 `-- artifacts/.gitkeep        # evaluation outputs are written here
@@ -193,9 +234,9 @@ txnguard/
 - **Synthetic data.** PaySim is simulated. Its fraud follows a fixed pattern (take over an account, transfer
   everything out, cash it out), so it is much easier to detect than real fraud. Very high scores here do not
   mean the model would work on real MFS data.
-- **Balance-error features are strong, maybe too strong.** In PaySim, receiver balances are often not updated
-  for fraudulent transactions. The balance-error features exploit this simulator behaviour, which may not
-  exist in real systems.
+- **Balance-check features are strong, maybe too strong.** In PaySim, balances often don't add up for
+  fraudulent transactions. The ablation run shows that without these features recall falls from 99.4% to
+  86.8%, so the headline scores depend heavily on this simulator behaviour, which may not exist in real systems.
 - **No customer history.** Each transaction is scored alone. Real systems use per-account behaviour
   (velocity, usual amounts, device, location), which PaySim's anonymised IDs barely support.
 - **Rule for other types.** PAYMENT, CASH_IN and DEBIT always get probability 0 because no fraud of these

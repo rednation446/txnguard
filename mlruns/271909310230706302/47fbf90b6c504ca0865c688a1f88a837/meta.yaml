@@ -1,0 +1,15 @@
+artifact_uri: file:///G:/txnguard/mlruns/271909310230706302/47fbf90b6c504ca0865c688a1f88a837/artifacts
+end_time: 1795698186458
+entry_point_name: ''
+experiment_id: '271909310230706302'
+lifecycle_stage: active
+run_id: 47fbf90b6c504ca0865c688a1f88a837
+run_name: logreg_balanced
+run_uuid: 47fbf90b6c504ca0865c688a1f88a837
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1795698175848
+status: 3
+tags: []
+user_id: Shabab
