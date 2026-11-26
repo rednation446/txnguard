@@ -1,0 +1,9 @@
+# Minimal dependencies for the Dockerized prediction app (same pins as requirements.txt)
+pandas==2.2.3
+numpy==2.2.6
+scikit-learn==1.6.1
+xgboost==2.1.4
+pyyaml==6.0.2
+streamlit==1.45.1
+openpyxl==3.1.5
+joblib==1.5.1

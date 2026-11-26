@@ -1,0 +1,66 @@
+# TxnGuard configuration
+seed: 42
+
+data:
+  raw_path: data/paysim.csv
+  # In PaySim, fraud only ever happens in TRANSFER and CASH_OUT transactions.
+  # The model is trained on these two types; the other types are handled by a rule.
+  modelled_types: [TRANSFER, CASH_OUT]
+  # Time-based split on the `step` column (1 step = 1 hour of simulated time).
+  test_fraction: 0.20        # last 20% of rows (by time) -> test set
+  val_fraction: 0.10         # last 10% of the remaining rows -> validation set
+
+mlflow:
+  tracking_uri: mlruns
+  experiment_name: txnguard-fraud-detection
+
+output:
+  best_model_path: models/best_model.joblib
+  # Model selection uses the validation set only (the test set is never used to pick a model).
+  selection_metric: val_auprc
+
+# Each entry below becomes one MLflow run.
+runs:
+  - name: logreg_balanced
+    model: logistic_regression
+    neg_sample_frac: 1.0
+    params:
+      C: 1.0
+      class_weight: balanced
+      max_iter: 2000
+
+  - name: random_forest_undersampled
+    model: random_forest
+    neg_sample_frac: 0.10      # keep 10% of legitimate rows, all fraud rows
+    params:
+      n_estimators: 150
+      max_depth: 10
+      min_samples_leaf: 5
+      class_weight: balanced_subsample
+      n_jobs: -1
+
+  - name: xgboost_shallow
+    model: xgboost
+    neg_sample_frac: 1.0
+    params:
+      n_estimators: 300
+      max_depth: 4
+      learning_rate: 0.10
+      subsample: 0.8
+      colsample_bytree: 0.8
+      scale_pos_weight: auto   # auto = (#legit / #fraud) in the training set
+      tree_method: hist
+      n_jobs: -1
+
+  - name: xgboost_deep
+    model: xgboost
+    neg_sample_frac: 1.0
+    params:
+      n_estimators: 400
+      max_depth: 8
+      learning_rate: 0.05
+      subsample: 0.8
+      colsample_bytree: 0.8
+      scale_pos_weight: auto
+      tree_method: hist
+      n_jobs: -1
