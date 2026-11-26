@@ -28,9 +28,13 @@ def load_predictor():
 
 def style_results(df: pd.DataFrame):
     def color(row):
-        bg = "background-color: #fde2e1" if row["prediction"] == "Suspicious" else ""
-        return [bg] * len(row)
-    return df.style.apply(color, axis=1).format({"fraud_probability": "{:.4f}", "amount": "{:,.2f}"})
+        css = ("background-color: #b42318; color: #ffffff; font-weight: 600"
+               if row["prediction"] == "Suspicious" else "")
+        return [css] * len(row)
+    money = ["amount", "oldbalanceOrg", "newbalanceOrig", "oldbalanceDest", "newbalanceDest"]
+    fmt = {c: "{:,.2f}" for c in money if c in df.columns}
+    fmt["fraud_probability"] = "{:.4f}"
+    return df.style.apply(color, axis=1).format(fmt)
 
 
 st.title("TxnGuard: Fraud Detection for Mobile Money Transactions")
